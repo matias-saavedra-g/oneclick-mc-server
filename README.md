@@ -1,31 +1,126 @@
-# 1️⃣🖱 One-Click Auto Deploying Minecraft Server ⛏
+# 1️⃣🖱 One-Click Minecraft Server ⛏
 
-This batch script is designed to manage a Minecraft server, including updating, backing up, starting, and restarting the server. Let's break down its functionality step by step. [^1]
+A small terminal app (TUI) that downloads, updates, backs up, starts and restarts a
+**vanilla Minecraft: Java Edition** server on Windows, Linux and macOS.
 
-# ⌨️ Console Setup
+It replaces the old `ClickMe.bat` / `launch.ps1` scripts and no longer ships any
+binaries: the official server, 7-Zip and (if needed) Java are downloaded on demand and
+verified.
 
-The script begins by setting up the console environment. It sets the window title to "MT Server" and changes the console color scheme to a blue background with white text.
+## Quick start
 
-# ⏬ Update Section
+| System | What to do |
+| --- | --- |
+| Windows 10/11 | Double-click **`run.bat`** |
+| Linux / macOS | Run **`./run.sh`** in a terminal |
 
-The script then checks if the server.jar file exists. If it doesn't, it proceeds to download the latest version. If the file does exist, it fetches the latest server version from the Mojang website and compares it with the current version stored in a specific directory. The user is prompted to decide whether to upgrade the server. If the user agrees, the old server.jar file is deleted, and the new version is downloaded.
+The only prerequisite is **Python 3.9+**. `run.bat` finds it (or offers to install it with
+`winget`), and both scripts create a private `.venv`, install the one dependency
+([Textual](https://textual.textualize.io/)) and open the launcher. After that, press
+**F5** to start the server. On the first start the launcher will:
 
-# 🧰 Backup Section
+1. Download the latest `server.jar` from Mojang and check its SHA-1.
+2. Look for a Java version that is new enough. If it finds none, it offers to download
+   Eclipse Temurin into `tools/java` (no admin rights needed).
+3. Back up the world, if one exists.
+4. Ask you to accept the [Minecraft EULA](https://aka.ms/MinecraftEULA). It writes `eula.txt` only after you say yes.
+5. Start the server. Its console is on the right, and you type commands in the box at the bottom.
 
-Next, the script checks if the world directory exists. If it does, it creates a backup of this directory using 7zip. The backup file is named with the current date and time to ensure uniqueness and easy identification.
+### Keys
 
-# 🏁 Start Section
+| Key | Action |
+| --- | --- |
+| F5 / F6 / F7 | Start / safe stop / restart |
+| F8 | Backup now (works while the server is running) |
+| F9 | Check for Minecraft updates |
+| F2 | Settings |
+| Ctrl+Q | Quit (stops the server safely first) |
 
-The script then provides functionality to start the Minecraft server. It uses specific Java options to allocate memory and optimize garbage collection.
+## Features
 
-# 🔁 Restart Section
+* **Auto-update** from Mojang's official version manifest
+  (`piston-meta.mojang.com/mc/game/version_manifest_v2.json`). You can follow the
+  `release` or `snapshot` channel, or pin a version such as `1.21.11`. Before an update
+  the launcher asks you and backs up the world.
+* **Right Java for each version.** The launcher reads the required Java version from
+  Mojang's metadata. Minecraft 26.x needs Java 25, and 1.20.5 to 1.21.11 need Java 21.
+  If no installed Java is new enough, it can install Eclipse Temurin from adoptium.net
+  and check its SHA-256.
+* **Backups with 7-Zip.** The launcher downloads the latest official build from
+  [7-zip.org](https://www.7-zip.org/download.html) / [ip7z/7zip](https://github.com/ip7z/7zip/releases):
+  * On Windows it uses `7zG.exe` (shows a progress window), `7z.exe` and `7z.dll`, taken
+    from the official installer without installing anything.
+  * On Linux and macOS it uses `7zz`.
+  * If 7-Zip is missing, it falls back to Python's built-in zip.
 
-The script includes a restart mechanism. It prompts the user to decide whether to restart the server. If the user agrees, the script jumps back to the start section to restart the server.
+  It backs up the world plus `server.properties`, `ops.json`, the whitelist and the ban
+  lists, and keeps the last *N* archives. A backup taken while the server runs uses
+  `save-off` → `save-all flush` → copy → `save-on`.
+* **Auto-restart** after a crash (or always/never). A crash-loop guard stops it after
+  too many restarts in 10 minutes.
+* **Tuned JVM flags.** These are the G1 flags PaperMC currently recommends (Aikar's
+  flags). `-XX:+UseCompactObjectHeaders` is added on Java 25+, and the larger-heap
+  variant is used above 12 GB.
+* **Session logs.** Each run's console is saved to `session_logs/`, keeping the last
+  *N* logs.
 
-# 🔚 Exit Section
+## Command line (optional)
 
-Finally, the script provides an option to exit the server. It informs the user that the server is exiting, waits for 2 seconds, and then exits the script.
+Anything after `run.bat` / `run.sh` is passed to the launcher, which is handy for
+scheduled tasks or headless machines:
 
-Overall, this batch script automates several key tasks for managing a Minecraft server, making it easier for the user to keep the server updated, backed up, and running smoothly.
+```
+run.sh doctor          # show versions, Java found, 7-Zip, EULA status
+run.sh update          # download/upgrade server.jar (backs up first)
+run.sh backup          # back up the world (server should be stopped)
+run.sh install-7zip    # download the latest official 7-Zip into tools/7zip
+run.sh install-java 25 # download Temurin JRE 25 into tools/java
+```
 
-[^1]: Thank you Copilot for this description.
+## Configuration
+
+Settings live in `launcher.json`, which is created on first run. You can edit them
+there or in the Settings screen (F2):
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `version` / `channel` | `latest` / `release` | Which Minecraft version to run |
+| `memory` | `4G` | `-Xms`/`-Xmx`. Leave 1–1.5 GB for the OS (e.g. 6500M on an 8 GB machine) |
+| `use_optimized_flags` | `true` | PaperMC/Aikar G1 flags |
+| `extra_jvm_args`, `java_path` | empty | Extra flags / force a specific Java |
+| `auto_restart` | `crash` | `crash`, `always` or `never` |
+| `backup_on_start`, `max_backups` | `true`, `5` | Backup policy (`0` keeps everything) |
+| `backup_tool`, `backup_format` | `auto`, `zip` | `auto`/`7zG`/`7z`/`python`, `zip`/`7z` |
+| `server_dir`, `backup_dir` | `server`, `backups` | Folders (relative to this repo or absolute) |
+
+## Folder layout
+
+```
+run.bat / run.sh      launchers
+mc_launcher/          the Python app
+server/               server.jar, world, server.properties, eula.txt ...  (git-ignored)
+backups/              world_YYYY-MM-DD_HH-MM-SS.zip                       (git-ignored)
+tools/7zip, tools/java  downloaded 7-Zip and Java                         (git-ignored)
+session_logs/         console logs                                        (git-ignored)
+```
+
+**Coming from the old `ClickMe.bat`?** Move your `world` folder, `server.properties`,
+`ops.json`, `whitelist.json` and `eula.txt` into `server/`, or set `"server_dir": "."`
+in `launcher.json` to keep using the repository folder.
+
+## Development
+
+```
+python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pytest
+```
+
+The tests drive the TUI with a stub server (`tests/fake_server.py`). They do not need
+Java or a network connection, and they never accept the EULA.
+
+## Licenses
+
+This project is MIT-licensed. 7-Zip is © Igor Pavlov, under the GNU LGPL with the unRAR
+restriction, and is downloaded from its official release page at run time. Temurin is ©
+Eclipse Adoptium (GPLv2 + Classpath Exception). Minecraft is © Mojang/Microsoft, and
+running a server requires accepting the [Minecraft EULA](https://aka.ms/MinecraftEULA).

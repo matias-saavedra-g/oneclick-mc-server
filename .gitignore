@@ -1,0 +1,26 @@
+# Binaries are downloaded on demand by the launcher (never commit them)
+7zG.exe
+7z.exe
+7z.dll
+7zr.exe
+7zz
+*.exe
+*.dll
+tools/
+
+# Minecraft server data
+server/
+backups/
+backup/
+session_logs/
+*.jar
+world/
+
+# Local launcher settings
+launcher.json
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
